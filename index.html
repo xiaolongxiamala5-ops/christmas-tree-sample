@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>圣诞快乐 · 3D 手势圣诞树</title>
+    <meta name="description" content="一棵可以用手势控制的 3D 粒子圣诞树，挂着我们的照片。">
+    <meta name="theme-color" content="#050d1a">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="圣诞快乐 · 3D 手势圣诞树">
+    <meta property="og:description" content="握拳聚成树，张开手掌散成星云，捏合手指放大照片。">
+    <meta property="og:image" content="assets/og-image.png">
+    <link rel="stylesheet" href="css/style.css?v=23">
+
+    <!-- 依赖全部本地化：不走境外 CDN，国内打开更稳 -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./vendor/three/three.module.js",
+            "three/addons/": "./vendor/three/addons/",
+            "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+        }
+    }
+    </script>
+</head>
+<body>
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <div class="loader-text">正在点亮圣诞树…</div>
+    </div>
+
+    <canvas id="intro-particles" hidden></canvas>
+    <iframe id="tree-bg" src="tree-bg.html?v=13" title="圣诞树" aria-hidden="true"></iframe>
+    <div id="canvas-container"></div>
+
+    <div id="ui-layer">
+        <h1 id="main-title">Merry Christmas</h1>
+        <p id="customer-names" class="customer-names"></p>
+        <p id="customer-message" class="customer-message"></p>
+        <p id="customer-days" class="customer-days"></p>
+
+        <button id="menu-btn" type="button" aria-label="展开菜单">☰</button>
+        <div class="controls-wrapper folded" id="controls-wrapper">
+            <div class="btn-group">
+                <button class="upload-btn" id="gesture-btn" type="button">✋ 开启手势</button>
+                <button class="upload-btn" id="music-btn" type="button">♪ 音乐</button>
+                <button class="upload-btn" id="theme-btn" type="button">🎨 换颜色</button>
+                <button class="upload-btn" id="save-btn" type="button">保存图片</button>
+                <button class="upload-btn" id="help-btn" type="button">玩法</button>
+                <button class="upload-btn" id="wall-btn" type="button" hidden>留言墙</button>
+                <button class="upload-btn" id="letter-btn" type="button" hidden>💌 一封信</button>
+            </div>
+        </div>
+
+        <!-- 触屏兜底：摄像头不可用时也能玩 -->
+        <div class="mode-bar" role="group" aria-label="形态切换">
+            <button class="mode-btn" id="mode-tree" type="button">✊ 聚成树</button>
+            <button class="mode-btn" id="mode-scatter" type="button">🖐️ 散开</button>
+            <button class="mode-btn" id="mode-focus" type="button">🤏 看照片</button>
+        </div>
+    </div>
+
+    <div id="onboarding" hidden>
+        <div class="onboarding-card">
+            <h2>用手势控制这棵树</h2>
+            <ul class="gesture-list">
+                <li>
+                    <span class="gesture-emoji">✊</span>
+                    <strong>握拳</strong>
+                    <span>粒子聚合成圣诞树</span>
+                </li>
+                <li>
+                    <span class="gesture-emoji">🖐️</span>
+                    <strong>张开手掌</strong>
+                    <span>炸裂成星云，左右移动手掌转动视角</span>
+                </li>
+                <li>
+                    <span class="gesture-emoji">🤏</span>
+                    <strong>捏合手指</strong>
+                    <span>抓一张照片放大到眼前</span>
+                </li>
+            </ul>
+            <p class="onboarding-note">
+                点右上角「开启手势」后会请求摄像头权限，手势识别只在你的设备本地运行，不上传画面。<br>
+                不开摄像头也能玩：点下方按钮切换形态，拖拽旋转视角。
+            </p>
+            <button class="upload-btn onboarding-start" id="onboarding-close" type="button">开始</button>
+        </div>
+    </div>
+
+    <div id="wall-layer" hidden>
+        <div class="onboarding-card">
+            <h2>💌 留言墙</h2>
+            <div id="wall-messages"></div>
+            <button class="upload-btn onboarding-start" id="wall-close" type="button">关闭</button>
+        </div>
+    </div>
+
+    <!-- 口令层：customer.json 里 passcode 非空时启用（惊喜仪式感，非真加密） -->
+    <div id="passcode-layer" hidden>
+        <div class="onboarding-card">
+            <h2>🎄 有一份圣诞惊喜</h2>
+            <p class="onboarding-note">输入 4 位口令打开</p>
+            <input id="passcode-input" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="••••">
+            <p id="passcode-error" class="passcode-error"></p>
+            <button class="upload-btn onboarding-start" id="passcode-submit" type="button">打开</button>
+        </div>
+    </div>
+
+    <!-- 一封信（加价项）：customer.json letter 配置 -->
+    <div id="letter-layer" hidden>
+        <div class="onboarding-card letter-card"><button id="letter-x" type="button" aria-label="关闭">×</button><div class="collage collage-butterfly">🦋</div><div class="collage collage-clock">🕰️</div><div class="collage collage-tree">🎄</div><p class="card-title">Merry Christmas Invitation</p><p class="card-eyebrow">✦</p>
+            <p id="letter-to" class="letter-to"></p>
+            <p id="letter-body" class="letter-body"></p>
+            <p id="letter-from" class="letter-from"></p>
+            <button class="upload-btn onboarding-start" id="letter-close" type="button">收好这封信</button>
+        </div>
+    </div>
+
+    <!-- 信封开场（加价项）：customer.json envelope=true 启用 -->
+    <div id="envelope-layer" hidden>
+        <div class="envelope-card">
+            <p class="envelope-eyebrow">✿ Merry Christmas ✿</p>
+            <h2 class="envelope-title">Christmas Letter</h2>
+            <div class="envelope-body">
+                <div class="envelope-flap"><span class="flap-script">Merry Christmas Invitation</span><span class="flap-flower">❀</span></div><div class="envelope-pocket"><span class="env-footer">MAY YOU ALWAYS BE HAPPY · MERRY CHRISTMAS</span></div>
+                <button id="envelope-open" type="button"><img class="seal-img" src="images/wax-seal.webp" alt="火漆印章"></button><span class="seal-label">立即开启</span>
+            </div>
+            <p class="envelope-note">点火漆，开启这封信</p>
+        </div>
+    </div>
+
+    <!-- 提问流程（加价项）：customer.json question 配置 -->
+    <div id="question-layer" hidden>
+        <div class="onboarding-card">
+            <h2 id="question-text"></h2>
+            <button class="upload-btn onboarding-start" id="question-yes" type="button">愿意 ❤</button>
+            <button class="upload-btn" id="question-no" type="button">再想想</button>
+            <p id="question-result" class="onboarding-note"></p>
+        </div>
+    </div>
+
+    <div id="webcam-wrapper">
+        <video id="webcam" autoplay playsinline muted></video>
+        <div id="debug-info">—</div>
+        <div id="status-info">准备中…</div>
+    </div>
+
+    <script type="module" src="js/main.js?v=23"></script>
+</body>
+</html>

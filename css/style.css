@@ -1,0 +1,584 @@
+/* ============ 基础 ============ */
+body {
+    margin: 0;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #0f2027 0%, #203a43 50%, #2c5364 100%);
+    background-color: #050d1a;
+    font-family: 'Times New Roman', serif;
+}
+
+#tree-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    z-index: 0;
+    pointer-events: none;
+    transition: transform 1.2s ease, opacity 1.2s ease, filter 1.2s ease;
+}
+
+#canvas-container {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
+/* ============ 加载遮罩 ============ */
+#loader {
+    position: absolute;
+    inset: 0;
+    background: #050d1a;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.8s ease-out;
+}
+
+.spinner {
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(212, 175, 55, 0.2);
+    border-top: 1px solid #d4af37;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.loader-text {
+    color: #d4af37;
+    font-size: 14px;
+    letter-spacing: 4px;
+    margin-top: 20px;
+    text-transform: uppercase;
+    font-weight: 100;
+}
+
+/* 尊重「减少动态效果」的系统偏好 */
+@media (prefers-reduced-motion: reduce) {
+    .spinner { animation: none; }
+}
+
+/* ============ UI 层 ============ */
+#ui-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 40px;
+    box-sizing: border-box;
+    transition: opacity 0.5s ease;
+}
+
+h1 {
+    color: #fceea7;
+    font-size: clamp(28px, 6vw, 56px);
+    margin: 0;
+    font-weight: 400;
+    letter-spacing: 6px;
+    text-shadow: 0 0 50px rgba(252, 238, 167, 0.6);
+    background: linear-gradient(to bottom, #fff, #eebb66);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-family: 'Cinzel', 'Times New Roman', serif;
+    opacity: 0.9;
+    text-align: center;
+}
+
+/* ============ 控制按钮 ============ */
+.controls-wrapper {
+    position: absolute;
+    top: 30px;
+    right: 30px;
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    z-index: 20;
+    transition: opacity 0.5s ease;
+}
+
+.btn-group {
+    display: flex;
+    gap: 10px;
+}
+
+.upload-btn {
+    background: rgba(20, 20, 20, 0.6);
+    border: 1px solid rgba(212, 175, 55, 0.4);
+    color: #d4af37;
+    padding: 10px 20px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-size: 10px;
+    transition: all 0.4s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(5px);
+    min-width: 120px;
+}
+
+.upload-btn:hover,
+.upload-btn:focus-within {
+    background: #d4af37;
+    color: #000;
+    box-shadow: 0 0 20px rgba(212, 175, 55, 0.5);
+}
+
+.hint-text {
+    color: rgba(212, 175, 55, 0.5);
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-align: right;
+    line-height: 1.6;
+}
+
+input[type='file'] {
+    /* 不能用 display:none，否则键盘用户无法聚焦到 label 里的 input */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* ============ 摄像头预览 ============ */
+#webcam-wrapper {
+    position: absolute;
+    bottom: 30px;
+    left: 30px;
+    width: 280px;
+    height: 210px;
+    border: 1px solid rgba(212, 175, 55, 0.5);
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.9);
+    border-radius: 4px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 50;
+    background: #000;
+    transition: opacity 0.5s ease;
+}
+
+#webcam {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1); /* 镜像，符合照镜子的直觉 */
+}
+
+/* 状态条：默认只在摄像头预览下方显示一行简短提示 */
+#status-info {
+    position: absolute;
+    bottom: 5px;
+    left: 5px;
+    right: 5px;
+    color: rgba(212, 175, 55, 0.8);
+    font-size: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(0, 0, 0, 0.5);
+    padding: 2px 5px;
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ============ 快捷键状态 ============ */
+/* H：隐藏所有 UI，用于截图 / 录屏 */
+/*
+ * 只写 opacity:0 是不够的：.controls-wrapper 自己声明了 pointer-events:auto，
+ * 会盖过从祖先继承来的 none，于是「隐藏」后的按钮依然会吃掉点击 ——
+ * 想拖拽旋转却打开了文件选择框。visibility:hidden 既能真正取消命中测试，
+ * 也能让按钮退出 Tab 顺序；延迟 0.5s 生效是为了不打断淡出动画。
+ */
+.ui-hidden-all #ui-layer,
+.ui-hidden-all #webcam-wrapper {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+
+/*
+ * 这条必须单独写，且不能依赖上面那个带延迟的 visibility：
+ * 一是 .controls-wrapper 自己的 pointer-events:auto 会盖过祖先的 none，
+ * 二是 visibility 挂在 transition 上，延迟期间（以及标签页被浏览器冻结时）
+ * 按钮依然可点。pointer-events 不参与过渡，写在这里是立即生效的。
+ */
+.ui-hidden-all .controls-wrapper {
+    pointer-events: none;
+}
+
+/* D：手势原始数值默认隐藏，调阈值时才打开 */
+#debug-info {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    display: none;
+    color: rgba(212, 175, 55, 0.9);
+    font-size: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 2px 5px;
+    pointer-events: none;
+}
+
+.debug-visible #debug-info {
+    display: block;
+}
+
+/* ============ 小屏适配 ============ */
+@media (max-width: 720px) {
+    .controls-wrapper {
+        top: auto;
+        bottom: 20px;
+        right: 20px;
+        left: 20px;
+        align-items: stretch;
+    }
+
+    .btn-group { justify-content: stretch; }
+    .upload-btn { flex: 1; }
+    .hint-text { text-align: center; }
+
+    #webcam-wrapper {
+        width: 140px;
+        height: 105px;
+        bottom: auto;
+        top: 20px;
+        left: 20px;
+    }
+}
+
+/* ============ 首次引导 ============ */
+#onboarding {
+    position: absolute;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+    background: rgba(5, 13, 26, 0.72);
+    backdrop-filter: blur(6px);
+    animation: fade-in 0.5s ease both;
+}
+
+#onboarding[hidden] {
+    display: none;
+}
+
+.onboarding-card {
+    max-width: 440px;
+    width: 100%;
+    padding: 32px;
+    box-sizing: border-box;
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    border-radius: 6px;
+    background: rgba(10, 16, 28, 0.9);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    text-align: center;
+}
+
+.onboarding-card h2 {
+    margin: 0 0 24px;
+    color: #fceea7;
+    font-family: 'Cinzel', 'Times New Roman', serif;
+    font-size: 20px;
+    font-weight: 400;
+    letter-spacing: 3px;
+}
+
+.gesture-list {
+    list-style: none;
+    margin: 0 0 22px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.gesture-list li {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 2px 14px;
+    text-align: left;
+}
+
+.gesture-emoji {
+    grid-row: 1 / 3;
+    font-size: 30px;
+    line-height: 1;
+    text-align: center;
+}
+
+.gesture-list strong {
+    color: #d4af37;
+    font-size: 13px;
+    letter-spacing: 1px;
+    font-weight: 500;
+}
+
+.gesture-list li > span:last-child {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.onboarding-note {
+    margin: 0 0 24px;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+.onboarding-note kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid rgba(212, 175, 55, 0.4);
+    border-radius: 3px;
+    color: #d4af37;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+}
+
+.onboarding-start {
+    margin: 0 auto;
+    min-width: 160px;
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #onboarding { animation: none; }
+}
+
+/* ============ 客户定制文案与触屏按钮（接单版新增） ============ */
+.customer-names {
+    margin: 10px 0 0;
+    color: #fceea7;
+    font-size: clamp(16px, 3.5vw, 24px);
+    letter-spacing: 3px;
+    text-shadow: 0 0 24px rgba(252, 238, 167, 0.55);
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    text-align: center;
+    padding: 0 16px;
+}
+.customer-names:empty { display: none; }
+
+.customer-message {
+    margin: 8px 0 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: clamp(13px, 3vw, 16px);
+    letter-spacing: 1px;
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    text-align: center;
+    padding: 0 24px;
+    max-width: 640px;
+}
+.customer-message:empty { display: none; }
+
+.mode-bar {
+    position: absolute;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    pointer-events: auto;
+    z-index: 20;
+}
+
+.mode-btn {
+    background: rgba(20, 20, 20, 0.6);
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    color: #e8c96a;
+    padding: 12px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 14px;
+    letter-spacing: 1px;
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    backdrop-filter: blur(5px);
+    transition: all 0.3s;
+    white-space: nowrap;
+}
+.mode-btn:active, .mode-btn:hover {
+    background: #d4af37;
+    color: #000;
+}
+
+.ui-hidden-all .mode-bar { opacity: 0; pointer-events: none; visibility: hidden; }
+
+@media (max-width: 720px) {
+    #ui-layer { padding-top: 24px; }
+    .controls-wrapper { top: 16px; right: 16px; bottom: auto; left: auto; align-items: flex-end; }
+    .controls-wrapper .upload-btn { min-width: 0; padding: 8px 12px; }
+    .mode-bar { gap: 8px; width: calc(100% - 32px); justify-content: center; }
+    .mode-btn { flex: 1; padding: 12px 4px; font-size: 13px; }
+    #webcam-wrapper { width: 112px; height: 84px; top: auto; bottom: 92px; left: 16px; }
+}
+
+/* 口令层 */
+#passcode-layer {
+    position: absolute; inset: 0; z-index: 90;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; box-sizing: border-box;
+    background: rgba(5, 13, 26, 0.88); backdrop-filter: blur(8px);
+}
+#passcode-layer[hidden] { display: none; }
+#passcode-input {
+    width: 180px; text-align: center; font-size: 28px; letter-spacing: 12px;
+    padding: 10px 0 10px 12px; margin-bottom: 6px;
+    background: rgba(255,255,255,0.06); color: #fceea7;
+    border: 1px solid rgba(212,175,55,0.5); border-radius: 6px; outline: none;
+}
+.passcode-error { min-height: 18px; margin: 4px 0 12px; color: #ff9d9d; font-size: 13px; }
+.customer-days {
+    margin: 8px 0 0; color: rgba(252, 238, 167, 0.85);
+    font-size: clamp(13px, 3vw, 16px); letter-spacing: 2px;
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; text-align: center;
+}
+.customer-days:empty { display: none; }
+#wall-layer {
+    position: absolute; inset: 0; z-index: 85;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; box-sizing: border-box;
+    background: rgba(5, 13, 26, 0.72); backdrop-filter: blur(6px);
+}
+#wall-layer[hidden] { display: none; }
+#wall-messages { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; max-height: 50vh; overflow-y: auto; }
+.wall-card {
+    margin: 0; padding: 12px 16px; border-radius: 8px; text-align: left;
+    background: rgba(255, 241, 214, 0.92); color: #5a4632; font-size: 14px; line-height: 1.6;
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.letter-card { background: linear-gradient(160deg, #fff8ea, #f7ead2); color: #5a4632; border: 2px solid #d4af37; }
+.letter-to { font-size: 18px; font-weight: 600; text-align: left; }
+.letter-body { white-space: pre-wrap; text-align: left; line-height: 1.9; font-size: 16px; max-height: 46vh; overflow-y: auto; }
+.letter-from { text-align: right; margin-top: 12px; }
+.envelope-icon { font-size: 64px; }
+#letter-layer, #envelope-layer, #question-layer { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 60; background: rgba(3,6,16,.72); }
+#letter-layer[hidden], #envelope-layer[hidden], #question-layer[hidden] { display: none; }
+
+/* 折叠菜单 */
+#menu-btn{position:absolute;top:18px;right:18px;z-index:30;width:44px;height:44px;border-radius:50%;background:rgba(20,20,20,.55);border:1px solid rgba(212,175,55,.5);color:#d4af37;font-size:20px;cursor:pointer;pointer-events:auto}
+.controls-wrapper{top:72px;right:18px;transition:opacity .35s ease,transform .35s ease}
+.controls-wrapper.folded{opacity:0;transform:translateY(-12px);pointer-events:none}
+.btn-group{flex-direction:column;align-items:flex-end}
+.upload-btn{white-space:nowrap}
+/* 圣诞贺卡 */
+.letter-card{background:linear-gradient(160deg,#fff8ec 0%,#fdeeda 55%,#f9e3c8 100%);border:2px solid #c9a227;outline:6px solid rgba(165,30,35,.85);outline-offset:-14px;border-radius:18px;color:#5b3a1e;padding:38px 34px;box-shadow:0 24px 70px rgba(0,0,0,.65);max-width:min(86vw,420px)}
+.card-decor{font-size:26px;letter-spacing:8px;text-align:center}
+.card-title{font-family:Georgia,serif;font-style:italic;font-size:28px;color:#a51e23;text-align:center;margin:6px 0 18px}
+.letter-to{font-size:17px;color:#7a4a21;margin-bottom:14px}
+.letter-body{font-size:16px;line-height:1.9;white-space:pre-wrap;text-align:left}
+.letter-from{text-align:right;margin-top:20px;color:#7a4a21}
+
+/* 贺卡 v2：墨绿底+圣诞边框+金内框（学告白款卡面） */
+.letter-card{background:radial-gradient(circle at 50% 30%,#123524 0%,#0a2417 70%);border:2px solid #c9a227;outline:1px solid rgba(201,162,39,.7);outline-offset:-12px;border-radius:14px;color:#f3e9cf;padding:30px 30px 34px;box-shadow:0 24px 70px rgba(0,0,0,.7),inset 0 0 60px rgba(0,0,0,.45)}
+.card-border-top{font-size:19px;letter-spacing:5px;text-align:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+.card-eyebrow{font-family:'Courier New',monospace;letter-spacing:3px;font-size:12px;color:#d4af37;text-align:center;margin:14px 0 4px}
+.card-title{font-family:Georgia,'Songti SC',serif;font-size:30px;color:#e8c766;text-align:center;margin:2px 0 18px;text-shadow:0 0 18px rgba(232,199,102,.45)}
+.letter-to{color:#bfe3c8;font-size:16px}
+.letter-body{color:#f6efdb;font-family:'Songti SC','STSong',serif}
+.letter-from{color:#bfe3c8}
+.letter-card .upload-btn{background:#a51e23;border-color:#d4af37;color:#fff}
+
+/* 信封开场 + 火漆 */
+#envelope-layer{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(4,12,8,.55);backdrop-filter:blur(3px)}
+#envelope-layer[hidden]{display:none}
+.envelope-card{text-align:center;animation:envPop .6s cubic-bezier(.2,1.4,.4,1)}
+@keyframes envPop{from{transform:scale(.7) translateY(30px);opacity:0}to{transform:scale(1);opacity:1}}
+.envelope-eyebrow{font-family:'Courier New',monospace;letter-spacing:3px;font-size:12px;color:#d4af37}
+.envelope-title{font-family:'Songti SC',serif;color:#f3e9cf;font-size:26px;margin:8px 0 22px;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+.envelope-body{position:relative;width:min(82vw,360px);height:230px;margin:0 auto;background:linear-gradient(160deg,#fdf6e3,#f3e2bd);border:2px solid #c9a227;border-radius:12px;box-shadow:0 26px 70px rgba(0,0,0,.65);overflow:hidden}
+.envelope-flap{position:absolute;inset:0 0 auto 0;height:52%;background:linear-gradient(180deg,#f9ecc9,#ecd9a8);clip-path:polygon(0 0,100% 0,50% 100%);border-bottom:1px solid #c9a227}
+#envelope-open{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:96px;height:96px;border-radius:50%;border:3px solid #d4af37;background:radial-gradient(circle at 35% 30%,#d64550,#a51e23 65%,#7d1218);color:#ffe9b8;font-size:16px;font-weight:700;letter-spacing:2px;cursor:pointer;box-shadow:0 8px 24px rgba(165,30,35,.55),inset 0 2px 6px rgba(255,255,255,.35);animation:sealPulse 1.8s ease-in-out infinite}
+@keyframes sealPulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.06)}}
+.envelope-note{color:#cfe6d4;font-size:13px;margin-top:18px;letter-spacing:2px}
+.letter-card{position:relative}
+#letter-x{position:absolute;top:10px;right:12px;width:34px;height:34px;border-radius:50%;border:1px solid #d4af37;background:rgba(0,0,0,.35);color:#e8c766;font-size:20px;line-height:1;cursor:pointer}
+
+/* 信封 v2：雾蓝信封+三角尖盖翻开+信纸滑出（学生咖邀请函） */
+.envelope-body{background:linear-gradient(160deg,#c7d8e8,#a9c2da);border:none;border-radius:10px;overflow:visible;perspective:800px}
+.envelope-flap{height:58%;background:linear-gradient(180deg,#b8cfe4,#9fbcd8);clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top center;transition:transform .8s ease;z-index:3;display:flex;justify-content:center}
+.flap-script{font-family:Georgia,serif;font-style:italic;color:#fff;font-size:22px;margin-top:26px;text-shadow:0 1px 6px rgba(90,120,160,.6)}
+.envelope-pocket{position:absolute;inset:auto 0 0 0;height:62%;background:linear-gradient(180deg,#b3c9df,#93b2cf);clip-path:polygon(0 22%,50% 62%,100% 22%,100% 100%,0 100%);display:flex;align-items:flex-end;justify-content:center;color:rgba(255,255,255,.85);font-size:26px;padding-bottom:26px;z-index:2}
+#envelope-open{background:radial-gradient(circle at 35% 30%,#f3dfae,#d9b96a 65%,#b8943f);border-color:#fff3d6;color:#7a5a14;z-index:4;transition:opacity .4s ease}
+.envelope-card.opening .envelope-flap{transform:rotateX(180deg)}
+.envelope-card.opening #envelope-open{opacity:0;pointer-events:none}
+.envelope-card.opening{animation:envDown 1.1s ease .35s forwards}
+@keyframes envDown{to{transform:translateY(46vh) scale(.92);opacity:0}}
+.letter-card{animation:letterUp .9s cubic-bezier(.2,1.2,.4,1)}
+@keyframes letterUp{from{transform:translateY(38vh) scale(.86);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+
+/* 信封+贺卡 v3：倾斜雾蓝信封/印花/同色花体 + 奶油信纸藤蔓边框拼贴 */
+.envelope-card{transform:rotate(-4deg)}
+.envelope-card.opening{animation:envDown2 1.1s ease .35s forwards}
+@keyframes envDown2{to{transform:rotate(0deg) translateY(46vh) scale(.92);opacity:0}}
+.flap-script{color:#5b84ad;font-size:19px;margin-top:20px}
+.flap-flower{position:absolute;left:56%;top:44%;font-size:44px;color:rgba(255,255,255,.75);transform:rotate(18deg)}
+.env-footer{font-size:8px;letter-spacing:1.5px;color:#4a6d8f;font-family:Georgia,serif}
+.letter-card{background:linear-gradient(170deg,#fdf6e0,#f7ead0);border:none;outline:2px solid #8aa8c4;outline-offset:-16px;border-radius:6px;color:#3d3a33;padding:42px 38px;box-shadow:0 26px 70px rgba(0,0,0,.65)}
+.letter-card::before{content:'❦ ❦ ❦ ❦ ❦ ❦ ❦ ❦';position:absolute;top:6px;left:0;right:0;text-align:center;color:#7d9cbd;letter-spacing:14px;font-size:13px}
+.letter-card::after{content:'❦ ❦ ❦ ❦ ❦ ❦ ❦ ❦';position:absolute;bottom:6px;left:0;right:0;text-align:center;color:#7d9cbd;letter-spacing:14px;font-size:13px}
+.card-title{color:#4a6d8f;font-size:25px;text-shadow:none}
+.card-eyebrow{color:#7d9cbd}
+.letter-to{color:#4a6d8f;text-align:center}
+.letter-body{color:#3d3a33;text-align:center;font-family:Georgia,'Songti SC',serif}
+.letter-from{color:#4a6d8f;text-align:center}
+.letter-card .upload-btn{background:#a9c2da;border-color:#7d9cbd;color:#2f4a63}
+#letter-x{border-color:#7d9cbd;color:#4a6d8f;background:rgba(255,255,255,.5)}
+.collage{position:absolute;font-size:40px;filter:grayscale(.4);z-index:2}
+.collage-butterfly{left:-26px;top:22%;transform:rotate(-14deg)}
+.collage-clock{right:-20px;top:12%}
+.collage-tree{right:-14px;bottom:16%;transform:rotate(8deg)}
+
+/* 真火漆：不规则蜡边+浮雕印章 */
+#envelope-open{width:88px;height:88px;border:none;border-radius:52% 48% 55% 45%/48% 55% 45% 52%;background:radial-gradient(circle at 38% 32%,#f6e3b4,#dec07c 45%,#c2a053 75%,#a37f36);box-shadow:0 6px 18px rgba(90,70,20,.45),inset 0 3px 8px rgba(255,255,255,.55),inset 0 -6px 12px rgba(120,90,30,.5)}
+.seal-stamp{display:flex;align-items:center;justify-content:center;width:62px;height:62px;margin:0 auto;border-radius:50%;border:2px solid rgba(122,90,20,.45);box-shadow:inset 0 2px 6px rgba(120,90,30,.55),inset 0 -2px 4px rgba(255,255,255,.5);font-size:30px;filter:sepia(.7) saturate(.6)}
+.seal-label{position:absolute;left:50%;top:calc(52% + 58px);transform:translateX(-50%);color:#fff;font-size:14px;letter-spacing:4px;text-shadow:0 1px 8px rgba(60,90,130,.8);z-index:4}
+.envelope-card.opening .seal-label{opacity:0}
+
+#envelope-open{background:none;box-shadow:none;width:104px;height:104px;padding:0}
+.seal-img{width:100%;height:100%;object-fit:cover;border-radius:50%;mix-blend-mode:multiply}
+
+/* 图质感版：信封/信纸用生成图 */
+.envelope-body{width:min(92vw,430px);height:270px;background:url('../images/envelope.webp') center/cover no-repeat;border-radius:6px;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.envelope-flap,.envelope-pocket{display:none}
+.envelope-eyebrow,.envelope-title{display:none}
+#envelope-open{top:60%}
+.seal-label{top:calc(60% + 62px)}
+.letter-card{background:url('../images/letter-paper.webp') center/cover no-repeat;outline:none;border:none;border-radius:4px;padding:110px 52px 90px;min-height:560px;display:flex;flex-direction:column;justify-content:center}
+.letter-card::before,.letter-card::after{display:none}
+.card-title,.card-eyebrow,.collage{display:none}
+
+/* 背景全屏铺满；只让顶部文字（含相识天数数字）居中 */
+#main-title,.customer-names,.customer-message,.customer-days{width:100%;text-align:center;box-sizing:border-box}
+.customer-days{padding-left:2px}
+#intro-particles{position:absolute;inset:0;z-index:55;pointer-events:none}
+
+.letter-card{padding:84px 44px 64px;min-height:0;max-height:86vh}
+.letter-body{font-size:15px;line-height:1.9}
+body.intro-wait #tree-bg{opacity:0 !important;visibility:hidden}

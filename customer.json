@@ -1,0 +1,23 @@
+{
+  "title": "Merry Christmas",
+  "names": "小明 ❤ 小红",
+  "message": "愿往后的每个圣诞，身边都是你。",
+  "theme": "midnight-gold",
+  "passcode": "",
+  "since": "2023-12-25",
+  "messages": [
+    "今年也要一起过圣诞呀 🎄",
+    "明年去看雪，约好了。"
+  ],
+  "letter": {
+    "to": "亲爱的小红：",
+    "body": "今年的圣诞树，我把它种在了链接里。\n握拳它聚成树，张手它散成星河，捏一下就能看见我们的合照。\n愿往后的每个圣诞，身边都是你。",
+    "from": "—— 小明"
+  },
+  "envelope": true,
+  "question": {
+    "text": "",
+    "yesText": ""
+  },
+  "music": ""
+}
